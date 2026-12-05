@@ -1,4 +1,4 @@
-# Kite Screen v1.1 - Chrome Web Store Submission Details
+# Kite Screen v1.2 - Chrome Web Store Submission Details
 
 Use the following text to update your store listing and answer the privacy practice questions during submission.
 
@@ -10,10 +10,10 @@ Turn any HTML5 video into a Picture-in-Picture floating window with a single cli
 **Long Description:**
 Kite Screen allows you to force Picture-in-Picture (PiP) mode on any HTML5 video element, even on sites that don't natively support it.
 
-**New in Version 1.1:**
-- **Updated for Manifest V3:** Improved security and performance compliance.
-- **Smart Toggle:** New "Reel Out / Reel In" button that intelligently positions itself to avoid player controls.
-- **Robust Overlay:** Now works reliably on complex video players by ensuring proper container positioning.
+**New in Version 1.2:**
+- **Fixed Tab & Stream Switching (e.g., Twitch):** Switching video feeds, navigating SPAs, or refreshing a tab no longer breaks Kite Screen.
+- **Live PiP State Sync:** Closing a Picture-in-Picture window natively now updates the "Reel Out / Reel In" button immediately.
+- **Improved Compatibility:** Works inside embedded iframes, bypasses `disablePictureInPicture`, and prevents button clicks from pausing or fullscreening the player.
 
 **Features:**
 - Detects video elements on the current page automatically.

@@ -1,14 +1,14 @@
 .jpsks__kite-screen {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  left: 0;
-  /* box-shadow: inset 0 0 50px 30px #f800aa7d; */
+  inset: 0;
+  z-index: 2147483647;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
   border: 4px solid rgb(248, 0, 170);
   border-image: linear-gradient(-45deg, rgb(172, 0, 255), rgb(248, 0, 170));
+  border-image-slice: 1;
   pointer-events: none;
-  background: rgb(0, 0, 0);
   background: linear-gradient(
     90deg,
     rgba(0, 0, 0, 0.24) 0%,
@@ -16,22 +16,21 @@
     rgba(0, 0, 0, 0) 88%,
     rgba(0, 0, 0, 0.24) 100%
   );
-  border-image-slice: 1;
 }
-.jpsks__kite-screen:before {
+
+.jpsks__kite-screen::before {
   content: "";
   position: absolute;
-  top: 1.3em;
-  right: 1.6em;
-  z-index: 9999;
+  top: 20px;
+  right: 24px;
   display: block;
-  pointer-events: all;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  pointer-events: auto;
   cursor: pointer;
   width: 40px;
   height: 40px;
-  text-decoration: underline;
-  font-weight: 900;
-  text-shadow: 1px 1px 1px rgb(0, 0, 0);
   background-color: rgb(255, 255, 255);
   background-repeat: no-repeat;
   background-position: center;
@@ -39,42 +38,44 @@
   box-shadow: 3px 3px 5px 1px rgba(0, 0, 0, 0.49),
     inset 1px 1px 6px 1px rgba(248, 0, 170, 0);
   transition: box-shadow 0.3s ease-in-out;
-  animation-duration: 0.24s;
-  animation-timing-function: ease-out;
-  animation-name: slidein;
+  animation: jpsks__slidein 0.24s ease-out;
   border-radius: 12px;
 }
+
 @supports (corner-shape: squircle) {
-  .jpsks__kite-screen:before {
+  .jpsks__kite-screen::before {
     corner-shape: squircle;
     corner-top-right-shape: round;
     corner-bottom-left-shape: round;
   }
 }
-.jpsks__kite-screen:hover:before {
+
+.jpsks__kite-screen:hover::before {
   box-shadow: 4px 4px 6px 2px rgba(0, 0, 0, 0.49),
     inset 2px 1px 8px 2px rgba(248, 0, 170, 0.192);
 }
 
-
-@keyframes slidein {
+@keyframes jpsks__slidein {
   from {
     right: -50px;
     opacity: 0;
   }
   to {
-    right: 1.6em;
+    right: 24px;
     opacity: 1;
   }
 }
 
-.jpsks__kite-screen:after {
+.jpsks__kite-screen::after {
   content: "Reel Out";
   position: absolute;
-  top: calc(1.3em + 40px + 8px);
-  right: 1.6em;
+  top: calc(20px + 40px + 8px);
+  right: 24px;
   width: 40px;
+  margin: 0;
+  padding: 0;
   text-align: center;
+  line-height: 1.2;
   color: white;
   font-family: sans-serif;
   font-size: 11px;
@@ -85,10 +86,10 @@
   transition: opacity 0.3s ease-in-out;
 }
 
-.jpsks__kite-screen:hover:after {
+.jpsks__kite-screen:hover::after {
   opacity: 1;
 }
 
-.jpsks__kite-screen.jpsks__reel-in:after {
+.jpsks__kite-screen.jpsks__reel-in::after {
   content: "Reel In";
 }

@@ -1,18 +1,27 @@
 (async () => {
-  const screens = document.getElementsByClassName("jpsks__kite-screen");
-  for (let i = screens.length; 0 < i; ) {
-    const screen = screens[--i];
-    const parent = screen.parentElement;
-
-    // Revert parent position if we changed it
-    if (parent && parent.dataset.jpsksPerm === "static") {
-      parent.style.position = "";
-      delete parent.dataset.jpsksPerm;
+  if (typeof window.__jpsksCleanup === "function") {
+    window.__jpsksCleanup(false);
+  } else {
+    // Fallback cleanup if content script state is unavailable
+    const screens = document.querySelectorAll(".jpsks__kite-screen");
+    for (const screen of screens) {
+      const parent = screen.parentElement;
+      if (parent && "jpsksPrevPosition" in parent.dataset) {
+        parent.style.position = parent.dataset.jpsksPrevPosition;
+        delete parent.dataset.jpsksPrevPosition;
+      }
+      screen.remove();
     }
 
-    screen.remove();
+    const iconStyle = document.getElementById("jpsks-icon-styles");
+    if (iconStyle) {
+      iconStyle.remove();
+    }
   }
-  try {
-    await document.exitPictureInPicture();
-  } catch (error) {}
+
+  if (document.pictureInPictureElement) {
+    try {
+      await document.exitPictureInPicture();
+    } catch (error) {}
+  }
 })();

@@ -1,55 +1,198 @@
 (async () => {
-  const evaluateElement = async (target, videos) => {
-    for (let item of videos) {
-      if (item.src === target.dataset.videoid){
-        try {
-          if (item !== document.pictureInPictureElement) {
-            target.classList.add('jpsks__reel-in');
-            await item.requestPictureInPicture();
-          } else {
-            target.classList.remove('jpsks__reel-in');
-            await document.exitPictureInPicture();
-          }
-        } catch (error) {}
-      } else {
-        item.parentElement.getElementsByClassName('jpsks__kite-screen')[0]
-          .classList.remove('jpsks__reel-in');
-      }
-    }
+  const ICON_STYLE_ID = "jpsks-icon-styles";
+
+  // Clean up any stale state from a previous injection in this frame
+  if (typeof window.__jpsksCleanup === "function") {
+    window.__jpsksCleanup(false);
   }
-  // Set background images for icons (only once)
-  if (!document.getElementById('jpsks-icon-styles')) {
+
+  const entries = [];
+
+  const updateOverlayState = (entry) => {
+    const isInPiP = Boolean(entry.video) && entry.video === document.pictureInPictureElement;
+    entry.overlay.classList.toggle('jpsks__reel-in', isInPiP);
+  };
+
+  const unbindVideo = (entry) => {
+    if (!entry.video) {
+      return;
+    }
+    entry.video.removeEventListener("enterpictureinpicture", entry.onPiPChange);
+    entry.video.removeEventListener("leavepictureinpicture", entry.onPiPChange);
+    entry.video = null;
+  };
+
+  const bindVideo = (entry, video) => {
+    unbindVideo(entry);
+    entry.video = video;
+    entry.video.addEventListener("enterpictureinpicture", entry.onPiPChange);
+    entry.video.addEventListener("leavepictureinpicture", entry.onPiPChange);
+    updateOverlayState(entry);
+  };
+
+  const removeEntry = (entry) => {
+    unbindVideo(entry);
+    if (entry.parent && "jpsksPrevPosition" in entry.parent.dataset) {
+      entry.parent.style.position = entry.parent.dataset.jpsksPrevPosition;
+      delete entry.parent.dataset.jpsksPrevPosition;
+    }
+    if (entry.overlay.isConnected) {
+      entry.overlay.remove();
+    }
+  };
+
+  const handleTogglePiP = async (event, entry) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    // If an SPA replaced the <video> inside the same container, re-bind to the new one
+    if (!entry.video || !entry.video.isConnected) {
+      const replacement = entry.parent.querySelector("video");
+      if (!replacement) {
+        return;
+      }
+      bindVideo(entry, replacement);
+    }
+
+    const video = entry.video;
+    try {
+      if (video !== document.pictureInPictureElement) {
+        if (video.disablePictureInPicture) {
+          video.disablePictureInPicture = false;
+        }
+        await video.requestPictureInPicture();
+      } else {
+        await document.exitPictureInPicture();
+      }
+    } catch (error) {
+      // Expected if video metadata is not loaded yet or PiP is disallowed
+    } finally {
+      entries.forEach(updateOverlayState);
+    }
+  };
+
+  const videos = Array.from(document.querySelectorAll("video"));
+  const seenParents = new Set();
+
+  for (const video of videos) {
+    const parent = video.parentElement;
+    if (!parent || seenParents.has(parent)) {
+      continue;
+    }
+
+    // Skip hidden/zero-sized videos unless actively in PiP
+    const rect = video.getBoundingClientRect();
+    if ((rect.width === 0 || rect.height === 0) && video !== document.pictureInPictureElement) {
+      continue;
+    }
+
+    seenParents.add(parent);
+
+    // Ensure parent is positioned for absolute overlay
+    const parentStyle = window.getComputedStyle(parent);
+    if (parentStyle.position === "static") {
+      parent.dataset.jpsksPrevPosition = parent.style.position;
+      parent.style.position = "relative";
+    }
+
+    const overlay = document.createElement("div");
+    overlay.className = 'jpsks__kite-screen';
+
+    const entry = {
+      video: null,
+      parent,
+      overlay,
+      onPiPChange: () => {
+        entries.forEach(updateOverlayState);
+      }
+    };
+
+    const stopBubble = (event) => {
+      event.stopPropagation();
+    };
+    overlay.addEventListener("pointerdown", stopBubble);
+    overlay.addEventListener("mousedown", stopBubble);
+    overlay.addEventListener("dblclick", stopBubble);
+    overlay.addEventListener("click", (event) => handleTogglePiP(event, entry));
+
+    parent.appendChild(overlay);
+    bindVideo(entry, video);
+    entries.push(entry);
+  }
+
+  if (entries.length === 0) {
+    return 0;
+  }
+
+  // Inject icon URLs (only once)
+  if (!document.getElementById(ICON_STYLE_ID)) {
     const iconUrl = chrome.runtime.getURL("images/icon48.png");
     const exitIconUrl = chrome.runtime.getURL("images/exit48.png");
     const style = document.createElement("style");
-    style.id = 'jpsks-icon-styles';
+    style.id = ICON_STYLE_ID;
     style.textContent = `
-      .jpsks__b64-icon:before {
+      .jpsks__kite-screen::before {
         background-image: url("${iconUrl}");
       }
-      .jpsks__b64-icon.jpsks__reel-in:before {
+      .jpsks__kite-screen.jpsks__reel-in::before {
         background-image: url("${exitIconUrl}");
       }
     `;
-    document.head.appendChild(style);
+    (document.head || document.documentElement).appendChild(style);
   }
-  
-  // https://stackoverflow.com/questions/14377590/queryselector-and-queryselectorall-vs-getelementsbyclassname-and-getelementbyid
-  const videos = document.getElementsByTagName("video");
-  for (let item of videos) {
-    // Ensure parent is positioned for absolute overlay
-    const parent = item.parentElement;
-    const parentStyle = window.getComputedStyle(parent);
-    if (parentStyle.position === "static") {
-      parent.style.position = "relative";
-      parent.dataset.jpsksPerm = "static";
+
+  // Watch for SPA DOM changes (e.g., switching streams on Twitch)
+  const observer = new MutationObserver(() => {
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const entry = entries[i];
+
+      if (!entry.overlay.isConnected) {
+        removeEntry(entry);
+        entries.splice(i, 1);
+        continue;
+      }
+
+      if (entry.video && !entry.video.isConnected) {
+        const replacement = entry.parent.querySelector("video");
+        if (replacement) {
+          bindVideo(entry, replacement);
+        } else {
+          removeEntry(entry);
+          entries.splice(i, 1);
+        }
+      }
     }
 
-    const div = document.createElement("div");
-    div.className = 'jpsks__kite-screen jpsks__b64-icon';
-    div.setAttribute('data-videoid', item.src);
-    div.onclick = (e) => evaluateElement(e.target, videos);
-    parent.appendChild(div);
+    if (entries.length === 0) {
+      cleanup(true);
+    }
+  });
+
+  const cleanup = (notify = false) => {
+    observer.disconnect();
+    while (entries.length > 0) {
+      removeEntry(entries.pop());
+    }
+
+    const iconStyle = document.getElementById(ICON_STYLE_ID);
+    if (iconStyle) {
+      iconStyle.remove();
+    }
+
+    delete window.__jpsksCleanup;
+
+    if (notify) {
+      try {
+        chrome.runtime.sendMessage({ type: "KITE_SCREEN_DEACTIVATED" }).catch(() => {});
+      } catch (error) {}
+    }
+  };
+
+  window.__jpsksCleanup = cleanup;
+
+  if (document.body) {
+    observer.observe(document.body, { childList: true, subtree: true });
   }
 
+  return entries.length;
 })();
