@@ -6,7 +6,7 @@
     window.__jpsksCleanup(false);
   }
 
-  const entries = [];
+  const entries = new Map();
 
   const updateOverlayState = (entry) => {
     const isInPiP = Boolean(entry.video) && entry.video === document.pictureInPictureElement;
@@ -31,14 +31,14 @@
   };
 
   const removeEntry = (entry) => {
+    entries.delete(entry.parent);
     unbindVideo(entry);
     if (entry.parent && "jpsksPrevPosition" in entry.parent.dataset) {
       entry.parent.style.position = entry.parent.dataset.jpsksPrevPosition;
       delete entry.parent.dataset.jpsksPrevPosition;
     }
-    if (entry.overlay.isConnected) {
-      entry.overlay.remove();
-    }
+    // Detached cards can be reused by a virtualized feed.
+    entry.overlay.remove();
   };
 
   const handleTogglePiP = async (event, entry) => {
@@ -46,8 +46,8 @@
     event.stopPropagation();
 
     // If an SPA replaced the <video> inside the same container, re-bind to the new one
-    if (!entry.video || !entry.video.isConnected) {
-      const replacement = entry.parent.querySelector("video");
+    if (entry.video?.parentElement !== entry.parent) {
+      const replacement = entry.parent.querySelector(":scope > video");
       if (!replacement) {
         return;
       }
@@ -71,22 +71,17 @@
     }
   };
 
-  const videos = Array.from(document.querySelectorAll("video"));
-  const seenParents = new Set();
-
-  for (const video of videos) {
+  const addVideo = (video) => {
     const parent = video.parentElement;
-    if (!parent || seenParents.has(parent)) {
-      continue;
+    if (!parent || entries.has(parent)) {
+      return;
     }
 
     // Skip hidden/zero-sized videos unless actively in PiP
     const rect = video.getBoundingClientRect();
     if ((rect.width === 0 || rect.height === 0) && video !== document.pictureInPictureElement) {
-      continue;
+      return;
     }
-
-    seenParents.add(parent);
 
     // Ensure parent is positioned for absolute overlay
     const parentStyle = window.getComputedStyle(parent);
@@ -117,10 +112,11 @@
 
     parent.appendChild(overlay);
     bindVideo(entry, video);
-    entries.push(entry);
-  }
+    entries.set(parent, entry);
+  };
 
-  if (entries.length === 0) {
+  document.querySelectorAll("video").forEach(addVideo);
+  if (entries.size === 0) {
     return 0;
   }
 
@@ -142,37 +138,45 @@
   }
 
   // Watch for SPA DOM changes (e.g., switching streams on Twitch)
-  const observer = new MutationObserver(() => {
-    for (let i = entries.length - 1; i >= 0; i--) {
-      const entry = entries[i];
-
+  const observer = new MutationObserver((mutations) => {
+    for (const entry of entries.values()) {
       if (!entry.overlay.isConnected) {
         removeEntry(entry);
-        entries.splice(i, 1);
         continue;
       }
 
-      if (entry.video && !entry.video.isConnected) {
-        const replacement = entry.parent.querySelector("video");
+      if (entry.video.parentElement !== entry.parent) {
+        const replacement = entry.parent.querySelector(":scope > video");
         if (replacement) {
           bindVideo(entry, replacement);
         } else {
           removeEntry(entry);
-          entries.splice(i, 1);
         }
       }
     }
 
-    if (entries.length === 0) {
+    // Infinite scroll may replace the entire feed in one mutation batch.
+    for (const mutation of mutations) {
+      for (const node of mutation.addedNodes) {
+        if (node.nodeType !== Node.ELEMENT_NODE || !node.isConnected) {
+          continue;
+        }
+        if (node.matches("video")) {
+          addVideo(node);
+        } else {
+          node.querySelectorAll("video").forEach(addVideo);
+        }
+      }
+    }
+
+    if (entries.size === 0) {
       cleanup(true);
     }
   });
 
   const cleanup = (notify = false) => {
     observer.disconnect();
-    while (entries.length > 0) {
-      removeEntry(entries.pop());
-    }
+    entries.forEach(removeEntry);
 
     const iconStyle = document.getElementById(ICON_STYLE_ID);
     if (iconStyle) {
@@ -194,5 +198,5 @@
     observer.observe(document.body, { childList: true, subtree: true });
   }
 
-  return entries.length;
+  return entries.size;
 })();
